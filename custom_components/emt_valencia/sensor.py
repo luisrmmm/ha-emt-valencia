@@ -106,36 +106,54 @@ class _MinutesSensor(EmtBaseSensor):
     _attr_device_class = SensorDeviceClass.DURATION
     _attr_native_unit_of_measurement = UnitOfTime.MINUTES
     _attr_suggested_display_precision = 0
-    _attr_icon = "mdi:bus-clock"
 
     _line: str | None = None
+    _realtime_icon = "mdi:bus-clock"
 
     def _arrivals(self) -> list[Arrival]:
         return self.coordinator.arrivals_for(self._line)
 
+    def _timed(self) -> list[Arrival]:
+        """Llegadas con tiempo (tiempo real o programado)."""
+        return [a for a in self._arrivals() if a.minutes is not None]
+
     @property
     def native_value(self) -> int | None:
-        for arrival in self._arrivals():
-            if arrival.minutes is not None:
-                return arrival.minutes
-        return None
+        timed = self._timed()
+        return timed[0].minutes if timed else None
+
+    @property
+    def icon(self) -> str:
+        """El icono indica de un vistazo el tipo de estimación."""
+        timed = self._timed()
+        if timed:
+            return self._realtime_icon if timed[0].realtime else "mdi:calendar-clock"
+        if any(a.notice for a in self._arrivals()):
+            return "mdi:bus-alert"
+        return "mdi:bus-clock"
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         arrivals = self._arrivals()
+        timed = self._timed()
         attrs = self._common_attrs()
-        if arrivals:
-            first = arrivals[0]
+        if timed:
+            first = timed[0]
             attrs.update(
                 linea=first.line,
                 destino=first.destination,
+                tiempo_real=first.realtime,
+                tipo=first.source,
                 hora_llegada=first.arrival_time.isoformat() if first.arrival_time else None,
-                texto=first.raw,
+                texto=first.display,
             )
-        if len(arrivals) > 1:
-            attrs["siguiente_minutos"] = arrivals[1].minutes
-            attrs["siguiente_linea"] = arrivals[1].line
-            attrs["siguiente_destino"] = arrivals[1].destination
+        if len(timed) > 1:
+            attrs["siguiente_minutos"] = timed[1].minutes
+            attrs["siguiente_linea"] = timed[1].line
+            attrs["siguiente_destino"] = timed[1].destination
+            attrs["siguiente_tiempo_real"] = timed[1].realtime
+        if notices := sorted({f"{a.line}: {a.notice}" for a in arrivals if a.notice}):
+            attrs["avisos"] = notices
         attrs["llegadas"] = _arrival_list(arrivals)
         return attrs
 
@@ -149,7 +167,7 @@ class NextBusSensor(_MinutesSensor):
 
 class LineSensor(_MinutesSensor):
     _attr_translation_key = "line"
-    _attr_icon = "mdi:bus"
+    _realtime_icon = "mdi:bus"
 
     def __init__(self, coordinator: EmtStopCoordinator, line: str) -> None:
         super().__init__(coordinator, f"{LINE_PREFIX}{line}")
@@ -174,9 +192,9 @@ class BoardSensor(EmtBaseSensor):
             return (data.message if data and data.message else "Sin estimaciones")[:MAX_STATE_LEN]
         per_line: dict[str, list[str]] = {}
         for a in arrivals:
-            per_line.setdefault(a.line, []).append(
-                f"{a.minutes} min" if a.minutes is not None else a.raw
-            )
+            times = per_line.setdefault(a.line, [])
+            if a.display not in times:
+                times.append(a.display)
         text = " · ".join(f"{line}: {', '.join(times[:2])}" for line, times in per_line.items())
         return text[:MAX_STATE_LEN]
 

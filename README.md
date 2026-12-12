@@ -36,15 +36,29 @@ las líneas y el intervalo de actualización (60 s por defecto, de 30 a 600 s).
 
 | Entidad | Estado | Atributos útiles |
 |---|---|---|
-| **Próximo autobús** | minutos hasta el siguiente bus (de las líneas filtradas) | `linea`, `destino`, `hora_llegada`, `siguiente_minutos`, `siguiente_linea`, `llegadas` |
-| **Panel** | texto tipo visor: `13: 3 min, 25 min · 7: 10 min` | `llegadas` |
-| **Línea X** (una por línea) | minutos hasta el próximo bus de esa línea | `destino`, `siguiente_minutos`, `llegadas` |
+| **Próximo autobús** | minutos hasta el siguiente bus (de las líneas filtradas) | `linea`, `destino`, `tiempo_real`, `tipo`, `hora_llegada`, `siguiente_minutos`, `siguiente_tiempo_real`, `avisos`, `llegadas` |
+| **Panel** | texto tipo visor: `13: 3 min, 25 min · 7: 20:59 (prog.)` | `llegadas` |
+| **Línea X** (una por línea) | minutos hasta el próximo bus de esa línea | `destino`, `tiempo_real`, `tipo`, `siguiente_minutos`, `avisos`, `llegadas` |
 
 Si no filtras líneas, los sensores «Línea X» se van creando solos conforme aparecen
 buses de nuevas líneas en la parada. Cuando no hay estimación el estado queda en
 *desconocido* y el atributo `mensaje` explica el motivo (p. ej. `SIN ESTIMACIONES`).
 
-`llegadas` es una lista con `linea`, `destino`, `minutos`, `texto` y `hora`.
+### Tiempo real o programado
+
+La EMT da tres tipos de dato, y la integración los distingue:
+
+| La EMT devuelve | Significa | `tipo` | `tiempo_real` | Icono | En el panel |
+|---|---|---|---|---|---|
+| `5 min.` / `Próximo` | estimación por GPS del bus en ruta | `tiempo_real` | `true` | 🚌 `mdi:bus` / `mdi:bus-clock` | `5 min` / `Próximo` |
+| `20:59:57` (una hora) | hora del horario: el bus aún no ha salido de cabecera | `programado` | `false` | 📅 `mdi:calendar-clock` | `20:59 (prog.)` |
+| `LÍNEA DESVIADA` | aviso de la EMT para esa línea, sin tiempo | `sin_estimacion` | `false` | ⚠️ `mdi:bus-alert` | `Línea desviada` |
+
+El estado del sensor siempre son minutos (en el programado, los que faltan hasta esa
+hora); mira el icono o el atributo `tiempo_real` para saber de qué tipo es.
+
+`llegadas` es una lista con `linea`, `destino`, `minutos`, `tiempo_real`, `tipo`,
+`texto` (como en el panel), `texto_emt` (el original), `aviso` y `hora`.
 
 ## Tarjeta de ejemplo (visor de parada)
 
@@ -57,10 +71,12 @@ content: |
   {% set s = 'sensor.mi_parada_panel' %}
   {% set llegadas = state_attr(s, 'llegadas') or [] %}
   {% if llegadas %}
-  | Línea | Destino | Llega |
-  |:---:|---|---:|
-  {% for b in llegadas %}| **{{ b.linea }}** | {{ b.destino }} | {{ b.texto }} |
+  | Línea | Destino | Llega | |
+  |:---:|---|---:|:---:|
+  {% for b in llegadas %}| **{{ b.linea }}** | {{ b.destino }} | {{ b.texto }} | {{ '📡' if b.tiempo_real else ('📅' if b.tipo == 'programado' else '⚠️') }} |
   {% endfor %}
+
+  📡 tiempo real · 📅 programado · ⚠️ aviso
   {% else %}
   {{ state_attr(s, 'mensaje') or 'Sin estimaciones' }}
   {% endif %}

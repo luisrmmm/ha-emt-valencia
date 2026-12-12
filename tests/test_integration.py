@@ -106,3 +106,43 @@ async def test_no_results(hass: HomeAssistant) -> None:
     )
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"search": "zzz"})
     assert result["errors"] == {"base": "no_results"}
+
+
+MIXED_SAE_XML = """<?xml version='1.0' encoding='UTF-8'?><estimacion parada="636"><solo_parada>
+<bus><linea>7</linea><destino><![CDATA[Mercat Central]]></destino><minutos>23:59:00</minutos><horaLlegada/><error/></bus>
+<bus><linea>13</linea><destino><![CDATA[Pta.de la Mar]]></destino><minutos>4 min.</minutos><horaLlegada/><error/></bus>
+<bus><linea>31</linea><destino><![CDATA[Est.J.Sorolla]]></destino><error>LÍNEA DESVIADA</error></bus>
+</solo_parada><parada_linea/></estimacion>"""
+
+
+async def test_realtime_vs_scheduled_in_sensors(hass: HomeAssistant) -> None:
+    async def fake(self, params):
+        return STOPS_XML if params["sec"] == "findParadas" else MIXED_SAE_XML
+
+    with patch("custom_components.emt_valencia.api.EmtValenciaApi._get", fake):
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": config_entries.SOURCE_USER}
+        )
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {"search": "636"})
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+        await hass.async_block_till_done()
+
+    states = {s.entity_id: s for s in hass.states.async_all("sensor")}
+    line7 = next(s for e, s in states.items() if e.endswith("_7"))
+    line13 = next(s for e, s in states.items() if e.endswith("_13"))
+    line31 = next(s for e, s in states.items() if e.endswith("_31"))
+
+    assert line13.attributes["tiempo_real"] is True
+    assert line13.attributes["icon"] == "mdi:bus"
+    assert line7.attributes["tiempo_real"] is False
+    assert line7.attributes["tipo"] == "programado"
+    assert line7.attributes["icon"] == "mdi:calendar-clock"
+    assert line7.attributes["texto"] == "23:59 (prog.)"
+    assert line31.state == "unknown"
+    assert line31.attributes["icon"] == "mdi:bus-alert"
+    assert line31.attributes["avisos"] == ["31: LÍNEA DESVIADA"]
+
+    board = next(s for e, s in states.items() if "panel" in e or "board" in e)
+    assert "13: 4 min" in board.state
+    assert "7: 23:59 (prog.)" in board.state
+    assert "31: Línea desviada" in board.state

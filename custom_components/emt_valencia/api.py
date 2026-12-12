@@ -15,7 +15,7 @@ import time
 import unicodedata
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, tzinfo
+from datetime import datetime, timedelta
 
 import aiohttp
 
@@ -54,6 +54,11 @@ class Stop:
         return f"{self.id} · {self.name}"
 
 
+SOURCE_REALTIME = "tiempo_real"  # "N min." / "Próximo": estimación por GPS
+SOURCE_SCHEDULED = "programado"  # "HH:MM:SS": hora teórica (bus aún sin salir)
+SOURCE_NONE = "sin_estimacion"  # p. ej. "LÍNEA DESVIADA"
+
+
 @dataclass(slots=True)
 class Arrival:
     """Próxima llegada estimada de un autobús."""
@@ -63,13 +68,32 @@ class Arrival:
     minutes: int | None
     raw: str
     arrival_time: datetime | None = None
+    source: str = SOURCE_REALTIME
+    notice: str | None = None  # aviso de la EMT para esta línea, p. ej. "LÍNEA DESVIADA"
+
+    @property
+    def realtime(self) -> bool:
+        return self.source == SOURCE_REALTIME
+
+    @property
+    def display(self) -> str:
+        """Texto corto como en un panel: '5 min', 'Próximo', '20:59 (prog.)'."""
+        if self.source == SOURCE_SCHEDULED and self.arrival_time:
+            return f"{self.arrival_time:%H:%M} (prog.)"
+        if self.source == SOURCE_REALTIME and self.minutes is not None:
+            return "Próximo" if self.minutes == 0 else f"{self.minutes} min"
+        return (self.notice or self.raw or "—").capitalize()
 
     def as_dict(self) -> dict:
         return {
             "linea": self.line,
             "destino": self.destination,
             "minutos": self.minutes,
-            "texto": self.raw,
+            "tiempo_real": self.realtime,
+            "tipo": self.source,
+            "texto": self.display,
+            "texto_emt": self.raw,
+            "aviso": self.notice,
             "hora": self.arrival_time.isoformat() if self.arrival_time else None,
         }
 
@@ -131,22 +155,30 @@ def parse_estimate(
             continue
         for bus in container.findall("bus"):
             error = _clean(bus.findtext("error"))
-            if error:
-                result.message = error
-                continue
             line = _clean(bus.findtext("linea"))
             if not line:
+                # Error de toda la parada, p. ej. "SIN ESTIMACIONES"
+                if error:
+                    result.message = error
+                continue
+            destination = _clean(bus.findtext("destino"))
+            if error:
+                # Aviso de una línea concreta, p. ej. "LÍNEA DESVIADA"
+                result.arrivals.append(
+                    Arrival(line, destination, None, error, source=SOURCE_NONE, notice=error)
+                )
                 continue
             minutes_txt = _clean(bus.findtext("minutos"))
             hour_txt = _clean(bus.findtext("horaLlegada"))
-            minutes, arrival_time = _parse_time(minutes_txt, hour_txt, now)
+            minutes, arrival_time, source = _parse_time(minutes_txt, hour_txt, now)
             result.arrivals.append(
                 Arrival(
                     line=line,
-                    destination=_clean(bus.findtext("destino")),
+                    destination=destination,
                     minutes=minutes,
                     raw=minutes_txt or hour_txt,
                     arrival_time=arrival_time,
+                    source=source,
                 )
             )
 
@@ -156,23 +188,23 @@ def parse_estimate(
 
 def _parse_time(
     minutes_txt: str, hour_txt: str, now: datetime
-) -> tuple[int | None, datetime | None]:
+) -> tuple[int | None, datetime | None, str]:
+    """Devuelve (minutos, hora de llegada, tipo de estimación)."""
     if m := _MIN_RE.search(minutes_txt):
         minutes = int(m.group(1))
-        return minutes, (now + timedelta(minutes=minutes)).replace(second=0, microsecond=0)
+        at = (now + timedelta(minutes=minutes)).replace(second=0, microsecond=0)
+        return minutes, at, SOURCE_REALTIME
     low = normalize(minutes_txt)
     if low and any(k in low for k in ("prox", "llegando", "arribant", "imminent", "inminente")):
-        return 0, now.replace(second=0, microsecond=0)
+        return 0, now.replace(second=0, microsecond=0), SOURCE_REALTIME
+    # Una hora de reloj (en <minutos> o <horaLlegada>) es el horario programado.
     for txt in (hour_txt, minutes_txt):
         if h := _HOUR_RE.search(txt):
-            tz: tzinfo | None = now.tzinfo
-            at = now.replace(
-                hour=int(h.group(1)), minute=int(h.group(2)), second=0, microsecond=0, tzinfo=tz
-            )
+            at = now.replace(hour=int(h.group(1)), minute=int(h.group(2)), second=0, microsecond=0)
             if at < now - timedelta(minutes=5):
                 at += timedelta(days=1)
-            return max(0, int((at - now).total_seconds() // 60)), at
-    return None, None
+            return max(0, int((at - now).total_seconds() // 60)), at, SOURCE_SCHEDULED
+    return None, None, SOURCE_NONE
 
 
 class EmtValenciaApi:
