@@ -1,0 +1,12 @@
+{
+  "domain": "emt_valencia",
+  "name": "EMT Valencia",
+  "codeowners": ["@luisrmmm"],
+  "config_flow": true,
+  "documentation": "https://github.com/luisrmmm/ha-emt-valencia",
+  "integration_type": "service",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/luisrmmm/ha-emt-valencia/issues",
+  "requirements": [],
+  "version": "1.0.0"
+}

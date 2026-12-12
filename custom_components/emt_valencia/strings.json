@@ -1,0 +1,58 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Search an EMT Valencia stop",
+        "description": "Type the stop number (shown on the pole) or part of its name, e.g. \"Xàtiva\" or \"Blasco Ibáñez\". Accents are ignored.",
+        "data": {
+          "search": "Stop number or name"
+        }
+      },
+      "pick": {
+        "title": "Choose the stop",
+        "description": "{count} stops found (max 50). If yours is not listed, go back and refine the search.",
+        "data": {
+          "stop_id": "Stop"
+        }
+      },
+      "lines": {
+        "title": "Lines",
+        "description": "Stop: **{stop}**\n\nLines with an estimate right now: {current}\n\nLeave empty to show every line, or pick (or type) one or more to show only those.",
+        "data": {
+          "lines": "Lines to show (optional)"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Could not connect to EMT Valencia. Please try again.",
+      "no_results": "No stop matches that number or name."
+    },
+    "abort": {
+      "already_configured": "This stop is already added. You can change its lines from \"Configure\"."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Stop options",
+        "data": {
+          "lines": "Lines to show (empty = all)",
+          "scan_interval": "Update interval"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "next_bus": {
+        "name": "Next bus"
+      },
+      "board": {
+        "name": "Board"
+      },
+      "line": {
+        "name": "Line {line}"
+      }
+    }
+  }
+}

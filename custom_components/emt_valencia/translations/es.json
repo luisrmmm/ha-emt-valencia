@@ -1,0 +1,58 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Buscar parada de EMT Valencia",
+        "description": "Escribe el número de la parada (lo pone en el poste) o parte de su nombre, por ejemplo «Xàtiva» o «Blasco Ibáñez». No importan los acentos.",
+        "data": {
+          "search": "Número o nombre de la parada"
+        }
+      },
+      "pick": {
+        "title": "Elige la parada",
+        "description": "Se han encontrado {count} paradas (máximo 50). Si no aparece la tuya, vuelve atrás y afina la búsqueda.",
+        "data": {
+          "stop_id": "Parada"
+        }
+      },
+      "lines": {
+        "title": "Líneas",
+        "description": "Parada: **{stop}**\n\nLíneas con estimación ahora mismo: {current}\n\nDéjalo vacío para ver todas las líneas, o elige (o escribe) una o varias para mostrar solo esas.",
+        "data": {
+          "lines": "Líneas a mostrar (opcional)"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "No se pudo conectar con EMT Valencia. Inténtalo de nuevo.",
+      "no_results": "No se ha encontrado ninguna parada con ese número o nombre."
+    },
+    "abort": {
+      "already_configured": "Esta parada ya está añadida. Puedes cambiar sus líneas desde «Configurar»."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Opciones de la parada",
+        "data": {
+          "lines": "Líneas a mostrar (vacío = todas)",
+          "scan_interval": "Intervalo de actualización"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "next_bus": {
+        "name": "Próximo autobús"
+      },
+      "board": {
+        "name": "Panel"
+      },
+      "line": {
+        "name": "Línea {line}"
+      }
+    }
+  }
+}
